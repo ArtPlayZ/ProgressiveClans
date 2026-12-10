@@ -138,6 +138,22 @@ class ClanCommand(private val plugin: ProgressiveClansPlugin) : CommandExecutor,
             return
         }
 
+        val specialUpgrade = UpgradeType.byKey(args[1])
+        if (specialUpgrade != null) {
+            if (args.size < 3) {
+                throw ClanException("Использование: /clan upgrade <ключ> on|off")
+            }
+            val flag = args[2].lowercase(Locale.ROOT)
+            if (flag != "on" && flag != "off") {
+                throw ClanException("Использование: /clan upgrade <ключ> on|off")
+            }
+            val active = manager.setUpgradeTypeActive(player, specialUpgrade.key, flag == "on")
+            player.sendMessage(
+                "$PREFIX §aУлучшение §e${specialUpgrade.displayName}§a ${if (active) "включено" else "выключено"}."
+            )
+            return
+        }
+
         val definition = manager.upgradeDefinition(args[1])
             ?: throw ClanException(
                 "Неизвестное улучшение «${args[1]}». Доступны: base, ${manager.upgradeKeys().joinToString(", ")}."
