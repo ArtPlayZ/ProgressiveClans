@@ -171,14 +171,14 @@ class ClanManager(
             throw ClanException("В клане нет свободных мест (максимум $limit).")
         }
 
-        val previousCount = membersOf(clan).size
-        val newCount = previousCount + 1
-        val tax = upgradeManager.memberChangeTax(clan.id, previousCount, newCount)
+        val newCount = membersOf(clan).size + 1
+        val taxAssessment = upgradeManager.memberChangeTax(clan.id, newCount)
         val (newBalance, debtAdded) = database.addPlayerAndApplyTax(
             clan.id,
             player.uniqueId,
             "member",
-            tax
+            taxAssessment.amount,
+            taxAssessment.assessedUpgradeCosts
         )
 
         clan.balance = newBalance
@@ -319,12 +319,16 @@ class ClanManager(
  val clan = requireLeader(player)
  val type = UpgradeType.byKey(key)
      ?: throw ClanException("Неизвестное улучшение «$key».")
- val cost = type.baseDiamond.toLong()
+ val memberCount = membersOf(clan).size
+ val surcharge = NewbieTax.surchargeForMembers(memberCount)
+ val baseCost = type.baseDiamond.toLong()
+ val cost = if (surcharge > Long.MAX_VALUE - baseCost) Long.MAX_VALUE
+ else baseCost + surcharge
  if (clan.balance < cost.toDouble()) {
      throw ClanException("Недостаточно средств: требуется $cost.")
  }
  val purchasedCost = try {
-     upgradeManager.purchase(clan.id, type, clan.balance.toLong())
+     upgradeManager.purchase(clan.id, type, clan.balance.toLong(), memberCount)
  } catch (exception: IllegalArgumentException) {
      throw ClanException(exception.message ?: "Не удалось купить улучшение.")
  }
