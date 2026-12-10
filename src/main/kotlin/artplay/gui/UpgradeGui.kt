@@ -3,6 +3,7 @@ package artplay.gui
 import artplay.ProgressiveClansPlugin
 import artplay.database.Clan
 import artplay.clan.ClanManager
+import artplay.clan.NewbieTax
 import artplay.upgrade.UpgradeType
 import org.bukkit.Bukkit
 import org.bukkit.ChatColor
@@ -34,11 +35,12 @@ class UpgradeGui(
         val inv = Bukkit.createInventory(null, SIZE, "$TITLE (${page + 1}/$pageCount)")
         val start = page * ITEMS_PER_PAGE
         val end = minOf(start + ITEMS_PER_PAGE, all.size)
+        val memberCount = clanManager.membersOf(clan).size
 
         for (index in start until end) {
             val type = all[index]
             val bought = clanManager.upgradeManager.isPurchased(clan.id, type)
-            inv.setItem(index - start, createItem(type, bought))
+            inv.setItem(index - start, createItem(type, bought, memberCount))
         }
 
         val filler = namedItem(Material.GRAY_STAINED_GLASS_PANE, " ")
@@ -75,13 +77,17 @@ class UpgradeGui(
         return item
     }
 
-    private fun createItem(type: UpgradeType, bought: Boolean): ItemStack {
+    private fun createItem(type: UpgradeType, bought: Boolean, memberCount: Int): ItemStack {
         val item = ItemStack(if (bought) Material.EMERALD else Material.DIAMOND)
         val meta = item.itemMeta ?: return item
+        val baseCost = type.baseDiamond.toLong()
+        val surcharge = NewbieTax.surchargeForMembers(memberCount)
+        val totalCost = if (surcharge > Long.MAX_VALUE - baseCost) Long.MAX_VALUE
+        else baseCost + surcharge
         meta.setDisplayName(ChatColor.GREEN.toString() + type.displayName)
         meta.lore = listOf(
             ChatColor.GRAY.toString() + "Уровень: " + type.tier,
-            ChatColor.GRAY.toString() + "Цена: " + type.baseDiamond + " монет",
+            ChatColor.GRAY.toString() + "Цена: " + totalCost + " монет",
             if (bought) ChatColor.GREEN.toString() + "Куплено"
             else ChatColor.YELLOW.toString() + "Нажмите, чтобы купить"
         )
