@@ -18,6 +18,12 @@ class UpgradeManager(private val database: DatabaseManager) {
 
  fun loadAll() {
  purchased.clear()
+ for (clan in database.getAllClans()) {
+ val restored = database.getUpgrades(clan.id)
+ .mapNotNull { UpgradeType.byKey(it.key) }
+ .toMutableSet()
+ if (restored.isNotEmpty()) purchased[clan.id] = restored
+ }
  }
 
  fun isPurchased(clanId: Long, type: UpgradeType): Boolean =
@@ -26,9 +32,14 @@ class UpgradeManager(private val database: DatabaseManager) {
  fun purchasedOf(clanId: Long): Set<UpgradeType> =
  purchased[clanId]?.toSet() ?: emptySet()
  fun purchase(clanId: Long, type: UpgradeType, balance: Long): Long {
- if (isPurchased(clanId, type)) throw IllegalArgumentException()
+ if (isPurchased(clanId, type)) {
+ throw IllegalArgumentException("Улучшение уже куплено")
+ }
  val cost = type.baseDiamond.toLong() + type.tier.toLong() * 3L
- if (balance < cost) throw IllegalArgumentException()
+ if (balance < cost) {
+ throw IllegalArgumentException("Недостаточно средств: требуется $cost")
+ }
+ database.addUpgrade(clanId, type.key, 1, cost.toDouble())
  purchased.getOrPut(clanId) { mutableSetOf() }.add(type)
  return cost
  }
