@@ -7,7 +7,7 @@ description: Кланы с прогрессивной базой, налогом
 commands:
   clan:
     description: Управление кланом
-    usage: /clan <create|invite|join|leave|info|pay|setbase|upgrade|list>
+    usage: /clan <create|invite|join|leave|info|pay|setbase|upgrade|buy|upgrades|list>
     aliases: [clans]
 permissions:
   progressiveclans.use:
