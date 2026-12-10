@@ -25,6 +25,7 @@ class ProgressiveClansPlugin : JavaPlugin() {
         configManager = ConfigManager(this).also { it.load() }
         databaseManager = DatabaseManager(this).also { it.init() }
  val upgradeManager = UpgradeManager(databaseManager)
+ upgradeManager.loadAll()
  clanManager = ClanManager(this, databaseManager, upgradeManager).also { it.loadAll() }
 
         val command = ClanCommand(this)
