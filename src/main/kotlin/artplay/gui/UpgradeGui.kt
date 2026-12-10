@@ -14,64 +14,124 @@ import org.bukkit.event.inventory.InventoryClickEvent
 import org.bukkit.inventory.ItemStack
 
 class UpgradeGui(
- private val plugin: ProgressiveClansPlugin,
- private val clanManager: ClanManager
+    private val plugin: ProgressiveClansPlugin,
+    private val clanManager: ClanManager
 ) : Listener {
 
- companion object {
- const val TITLE = "Улучшения клана"
- const val SIZE = 54
- const val ITEMS_PER_PAGE = 45
- }
+    companion object {
+        const val TITLE = "Улучшения клана"
+        const val SIZE = 54
+        const val ITEMS_PER_PAGE = 45
+        private const val PREVIOUS_SLOT = 45
+        private const val PAGE_INFO_SLOT = 49
+        private const val NEXT_SLOT = 53
+    }
 
- fun open(player: Player, clan: Clan) {
- val inv = Bukkit.createInventory(null, SIZE, TITLE)
- val all = UpgradeType.values()
- val end = minOf(ITEMS_PER_PAGE, all.size)
- for (i in 0 until end) {
- val type = all[i]
- val bought = clanManager.upgradeManager.isPurchased(clan.id, type)
- inv.setItem(i, createItem(type, bought))
- }
- val glass = ItemStack(Material.GRAY_STAINED_GLASS_PANE)
- glass.itemMeta = glass.itemMeta?.apply { setDisplayName(" ") }
- for (i in ITEMS_PER_PAGE until SIZE) inv.setItem(i, glass)
- player.openInventory(inv)
- }
+    fun open(player: Player, clan: Clan, requestedPage: Int = 0) {
+        val all = UpgradeType.values()
+        val pageCount = ((all.size + ITEMS_PER_PAGE - 1) / ITEMS_PER_PAGE).coerceAtLeast(1)
+        val page = requestedPage.coerceIn(0, pageCount - 1)
+        val inv = Bukkit.createInventory(null, SIZE, "$TITLE (${page + 1}/$pageCount)")
+        val start = page * ITEMS_PER_PAGE
+        val end = minOf(start + ITEMS_PER_PAGE, all.size)
 
- private fun createItem(type: UpgradeType, bought: Boolean): ItemStack {
- val item = ItemStack(if (bought) Material.EMERALD else Material.DIAMOND)
- val meta = item.itemMeta ?: return item
- meta.setDisplayName(ChatColor.GREEN.toString() + type.displayName)
- meta.lore = listOf(
- ChatColor.GRAY.toString() + "Уровень: " + type.tier,
- ChatColor.GRAY.toString() + "Цена: " + type.baseDiamond,
- if (bought) ChatColor.GREEN.toString() + "Куплено" else ChatColor.YELLOW.toString() + "Нажмите"
- )
- item.itemMeta = meta
- return item
- }
+        for (index in start until end) {
+            val type = all[index]
+            val bought = clanManager.upgradeManager.isPurchased(clan.id, type)
+            inv.setItem(index - start, createItem(type, bought))
+        }
 
- @EventHandler
- fun onClick(e: InventoryClickEvent) {
- if (e.view.title != TITLE) return
- e.isCancelled = true
- val p = e.whoClicked as? Player ?: return
- val clan = clanManager.clanOf(p) ?: return
- val item = e.currentItem ?: return
- if (item.type == Material.GRAY_STAINED_GLASS_PANE) return
- val name = item.itemMeta?.displayName ?: return
- val type = UpgradeType.values().firstOrNull { name.contains(it.displayName) } ?: return
- if (clanManager.upgradeManager.isPurchased(clan.id, type)) {
- p.sendMessage(ChatColor.RED.toString() + "Уже куплено")
- return
- }
- try {
- val outcome = clanManager.purchaseUpgradeType(p, type.key)
- p.sendMessage(ChatColor.GREEN.toString() + "Куплено за " + outcome.cost + " монет!")
- open(p, clan)
- } catch (ex: Exception) {
- p.sendMessage(ChatColor.RED.toString() + "Ошибка: " + ex.message)
- }
- }
+        val filler = namedItem(Material.GRAY_STAINED_GLASS_PANE, " ")
+        for (slot in ITEMS_PER_PAGE until SIZE) {
+            inv.setItem(slot, filler)
+        }
+
+        if (page > 0) {
+            inv.setItem(PREVIOUS_SLOT, namedItem(
+                Material.ARROW,
+                ChatColor.YELLOW.toString() + "Предыдущая страница"
+            ))
+        }
+        inv.setItem(PAGE_INFO_SLOT, namedItem(
+            Material.BOOK,
+            ChatColor.AQUA.toString() + "Страница ${page + 1} из $pageCount"
+        ))
+        if (page < pageCount - 1) {
+            inv.setItem(NEXT_SLOT, namedItem(
+                Material.ARROW,
+                ChatColor.YELLOW.toString() + "Следующая страница"
+            ))
+        }
+        player.openInventory(inv)
+    }
+
+    private fun namedItem(material: Material, name: String): ItemStack {
+        val item = ItemStack(material)
+        val meta = item.itemMeta
+        if (meta != null) {
+            meta.setDisplayName(name)
+            item.itemMeta = meta
+        }
+        return item
+    }
+
+    private fun createItem(type: UpgradeType, bought: Boolean): ItemStack {
+        val item = ItemStack(if (bought) Material.EMERALD else Material.DIAMOND)
+        val meta = item.itemMeta ?: return item
+        meta.setDisplayName(ChatColor.GREEN.toString() + type.displayName)
+        meta.lore = listOf(
+            ChatColor.GRAY.toString() + "Уровень: " + type.tier,
+            ChatColor.GRAY.toString() + "Цена: " + type.baseDiamond + " алмазов",
+            if (bought) ChatColor.GREEN.toString() + "Куплено"
+            else ChatColor.YELLOW.toString() + "Нажмите, чтобы купить"
+        )
+        item.itemMeta = meta
+        return item
+    }
+
+    @EventHandler
+    fun onClick(e: InventoryClickEvent) {
+        if (!e.view.title.startsWith("$TITLE ")) return
+        e.isCancelled = true
+
+        val player = e.whoClicked as? Player ?: return
+        if (e.rawSlot < 0 || e.rawSlot >= e.view.topInventory.size) return
+
+        val clan = clanManager.clanOf(player) ?: return
+        val match = Regex("""\((\d+)/(\d+)\)$""").find(e.view.title) ?: return
+        val page = (match.groupValues[1].toIntOrNull() ?: return) - 1
+        val pageCount = match.groupValues[2].toIntOrNull() ?: return
+        if (page !in 0 until pageCount) return
+
+        when (e.rawSlot) {
+            PREVIOUS_SLOT -> {
+                if (page > 0) open(player, clan, page - 1)
+                return
+            }
+            NEXT_SLOT -> {
+                if (page < pageCount - 1) open(player, clan, page + 1)
+                return
+            }
+            PAGE_INFO_SLOT -> return
+        }
+
+        if (e.rawSlot !in 0 until ITEMS_PER_PAGE) return
+        val index = page * ITEMS_PER_PAGE + e.rawSlot
+        val type = UpgradeType.values().getOrNull(index) ?: return
+
+        if (clanManager.upgradeManager.isPurchased(clan.id, type)) {
+            player.sendMessage(ChatColor.RED.toString() + "Уже куплено")
+            return
+        }
+
+        try {
+            val outcome = clanManager.purchaseUpgradeType(player, type.key)
+            player.sendMessage(
+                ChatColor.GREEN.toString() + "Куплено за " + outcome.cost + " монет!"
+            )
+            open(player, clan, page)
+        } catch (exception: Exception) {
+            player.sendMessage(ChatColor.RED.toString() + "Ошибка: " + exception.message)
+        }
+    }
 }
