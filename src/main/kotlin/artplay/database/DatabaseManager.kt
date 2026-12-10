@@ -208,6 +208,73 @@ class DatabaseManager(private val plugin: ProgressiveClansPlugin) {
         }
     }
 
+    /**
+     * Добавляет участника и списывает налог за вступление одной транзакцией.
+     * Если баланса не хватает, остаток записывается в долг клана.
+     */
+    fun addPlayerAndApplyTax(
+        clanId: Long,
+        player: UUID,
+        role: String,
+        tax: Long
+    ): Pair<Double, Double> = withConnection { conn ->
+        require(tax >= 0L) { "Налог не может быть отрицательным" }
+        val wasAutoCommit = conn.autoCommit
+        conn.autoCommit = false
+        try {
+            val currentBalance = conn.prepareStatement(
+                "SELECT balance FROM clans WHERE id = ?"
+            ).use { statement ->
+                statement.setLong(1, clanId)
+                statement.executeQuery().use { result ->
+                    if (result.next()) result.getDouble("balance")
+                    else throw IllegalStateException("Клан $clanId не найден")
+                }
+            }
+
+            val paid = minOf(currentBalance, tax.toDouble())
+            val debtAdded = (tax.toDouble() - paid).coerceAtLeast(0.0)
+            val newBalance = (currentBalance - paid).coerceAtLeast(0.0)
+
+            conn.prepareStatement(
+                "INSERT INTO clan_players (clan_id, uuid, role) VALUES (?, ?, ?)"
+            ).use { statement ->
+                statement.setLong(1, clanId)
+                statement.setString(2, player.toString())
+                statement.setString(3, role)
+                statement.executeUpdate()
+            }
+
+            conn.prepareStatement("UPDATE clans SET balance = ? WHERE id = ?").use { statement ->
+                statement.setDouble(1, newBalance)
+                statement.setLong(2, clanId)
+                if (statement.executeUpdate() != 1) {
+                    throw IllegalStateException("Не удалось обновить баланс клана $clanId")
+                }
+            }
+
+            if (debtAdded > 0.0) {
+                val debtSql = """
+                    INSERT INTO clan_debt (clan_id, debt) VALUES (?, ?)
+                    ON CONFLICT (clan_id) DO UPDATE SET debt = debt + excluded.debt
+                """.trimIndent()
+                conn.prepareStatement(debtSql).use { statement ->
+                    statement.setLong(1, clanId)
+                    statement.setDouble(2, debtAdded)
+                    statement.executeUpdate()
+                }
+            }
+
+            conn.commit()
+            Pair(newBalance, debtAdded)
+        } catch (exception: Exception) {
+            conn.rollback()
+            throw exception
+        } finally {
+            conn.autoCommit = wasAutoCommit
+        }
+    }
+
     fun removePlayer(player: UUID) = withConnection { conn ->
         conn.prepareStatement("DELETE FROM clan_players WHERE uuid = ?").use { statement ->
             statement.setString(1, player.toString())
