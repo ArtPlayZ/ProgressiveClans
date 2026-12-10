@@ -19,7 +19,7 @@ class UpgradeMisc(
 
  private fun has(p: Player, t: UpgradeType): Boolean {
  val clan = clanManager.clanOf(p) ?: return false
- return clanManager.upgradeManager.isPurchased(clan.id, t)
+ return clanManager.upgradeManager.isActive(clan.id, t)
  }
 
  @EventHandler
