@@ -289,6 +289,18 @@ class ClanManager(
         return active
     }
 
+    fun setUpgradeTypeActive(player: Player, rawKey: String, active: Boolean): Boolean {
+        val clan = requireLeader(player)
+        val type = UpgradeType.byKey(rawKey)
+            ?: throw ClanException("Неизвестное улучшение «$rawKey».")
+        if (!upgradeManager.isPurchased(clan.id, type)) {
+            throw ClanException("Улучшение «${type.displayName}» ещё не куплено.")
+        }
+        database.setActive(clan.id, type.key, active)
+        upgradeManager.setActive(clan.id, type, active)
+        return active
+    }
+
     fun upgradeKeys(): List<String> = UPGRADE_DEFINITIONS.map { it.key }
 
     fun upgradeDefinition(key: String): UpgradeDefinition? =
