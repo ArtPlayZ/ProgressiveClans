@@ -2,6 +2,7 @@ package artplay.command
 
 import artplay.ProgressiveClansPlugin
 import artplay.clan.BaseLevelRegistry
+import artplay.upgrade.UpgradeType
 import artplay.clan.ClanException
 import artplay.database.Clan
 import org.bukkit.Bukkit
@@ -47,6 +48,7 @@ class ClanCommand(private val plugin: ProgressiveClansPlugin) : CommandExecutor,
                 "upgrade" -> handleUpgrade(sender, args)
                 "buy" -> handleBuy(sender, args)
                 "upgrades" -> handleUpgradesList(sender)
+                "list" -> handleList(sender)
                 else -> sendHelp(sender)
             }
         } catch (exception: ClanException) {
@@ -234,6 +236,8 @@ class ClanCommand(private val plugin: ProgressiveClansPlugin) : CommandExecutor,
         player.sendMessage("§e/clan setbase §7— установить базу (лидер)")
         player.sendMessage("§e/clan upgrade base §7— улучшить базу (лидер)")
         player.sendMessage("§e/clan upgrade <ключ> [on|off] §7— купить/переключить улучшение")
+        player.sendMessage("§e/clan buy <ключ> §7— купить особое улучшение")
+        player.sendMessage("§e/clan upgrades §7— список купленных улучшений")
         player.sendMessage("§e/clan list §7— список кланов")
     }
 
@@ -256,6 +260,7 @@ class ClanCommand(private val plugin: ProgressiveClansPlugin) : CommandExecutor,
                 "join" -> manager.invitedClanNames(sender.uniqueId)
                 "info" -> manager.allClanNames()
                 "upgrade" -> listOf("base") + manager.upgradeKeys()
+                "buy" -> UpgradeType.keys()
                 "pay" -> listOf("100", "500", "1000", "5000")
                 else -> emptyList()
             }
