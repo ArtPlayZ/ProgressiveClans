@@ -81,7 +81,7 @@ class UpgradeGui(
         meta.setDisplayName(ChatColor.GREEN.toString() + type.displayName)
         meta.lore = listOf(
             ChatColor.GRAY.toString() + "Уровень: " + type.tier,
-            ChatColor.GRAY.toString() + "Цена: " + type.baseDiamond + " алмазов",
+            ChatColor.GRAY.toString() + "Цена: " + type.baseDiamond + " монет",
             if (bought) ChatColor.GREEN.toString() + "Куплено"
             else ChatColor.YELLOW.toString() + "Нажмите, чтобы купить"
         )
