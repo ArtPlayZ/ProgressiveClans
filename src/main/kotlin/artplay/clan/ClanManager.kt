@@ -285,7 +285,7 @@ class ClanManager(
         database.getUpgrades(clan.id).firstOrNull { it.key == definition.key }
             ?: throw ClanException("Улучшение «${definition.displayName}» ещё не куплено.")
         database.setActive(clan.id, definition.key, active)
-        upgradeManager.setActive(clan.id, UpgradeType.byKey(definition.key)!!, active)
+        UpgradeType.byKey(definition.key)?.let { upgradeManager.setActive(clan.id, it, active) }
         return active
     }
 
