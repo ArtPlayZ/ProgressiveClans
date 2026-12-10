@@ -216,7 +216,8 @@ class DatabaseManager(private val plugin: ProgressiveClansPlugin) {
         clanId: Long,
         player: UUID,
         role: String,
-        tax: Long
+        tax: Long,
+        assessedUpgradeCosts: Map<String, Double>
     ): Pair<Double, Double> = withConnection { conn ->
         require(tax >= 0L) { "Налог не может быть отрицательным" }
         val wasAutoCommit = conn.autoCommit
@@ -261,6 +262,17 @@ class DatabaseManager(private val plugin: ProgressiveClansPlugin) {
                 conn.prepareStatement(debtSql).use { statement ->
                     statement.setLong(1, clanId)
                     statement.setDouble(2, debtAdded)
+                    statement.executeUpdate()
+                }
+            }
+
+            for ((upgradeKey, assessedCost) in assessedUpgradeCosts) {
+                conn.prepareStatement(
+                    "UPDATE upgrades SET paid_base = ? WHERE clan_id = ? AND upgrade_key = ?"
+                ).use { statement ->
+                    statement.setDouble(1, assessedCost)
+                    statement.setLong(2, clanId)
+                    statement.setString(3, upgradeKey)
                     statement.executeUpdate()
                 }
             }
