@@ -171,7 +171,7 @@ class ClanCommand(private val plugin: ProgressiveClansPlugin) : CommandExecutor,
  }
  player.sendMessage("§6Куплено (" + set.size + "):")
  for (t in set) {
- player.sendMessage("§a- " + t.displayName)
+ player.sendMessage("§a- " + t.displayName + if (manager.upgradeManager.isActive(clan.id, t)) " (включено)" else " (выключено)")
  }
  }
 
