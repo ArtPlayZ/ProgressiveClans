@@ -298,10 +298,19 @@ class ClanManager(
 
  fun purchaseUpgradeType(player: Player, key: String): UpgradeOutcome {
  val clan = requireLeader(player)
- val type = UpgradeType.byKey(key) ?: throw RuntimeException()
- val cost = upgradeManager.purchase(clan.id, type, clan.balance.toLong()).toDouble()
- val debt = charge(clan, cost)
- return UpgradeOutcome(type.key, 1, cost, debt)
+ val type = UpgradeType.byKey(key)
+     ?: throw ClanException("Неизвестное улучшение «$key».")
+ val cost = type.baseDiamond.toLong() + type.tier.toLong() * 3L
+ if (clan.balance < cost.toDouble()) {
+     throw ClanException("Недостаточно средств: требуется $cost.")
+ }
+ val purchasedCost = try {
+     upgradeManager.purchase(clan.id, type, clan.balance.toLong())
+ } catch (exception: IllegalArgumentException) {
+     throw ClanException(exception.message ?: "Не удалось купить улучшение.")
+ }
+ val debt = charge(clan, purchasedCost.toDouble())
+ return UpgradeOutcome(type.key, 1, purchasedCost.toDouble(), debt)
  }
 
  private fun requireLeader(player: Player): Clan {
