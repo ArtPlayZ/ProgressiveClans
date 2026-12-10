@@ -30,7 +30,7 @@
 Клонируйте репозиторий и выполните:
 
 ```bash
-./gradlew build
+bash ./gradlew build
 ```
 
 На Windows:
