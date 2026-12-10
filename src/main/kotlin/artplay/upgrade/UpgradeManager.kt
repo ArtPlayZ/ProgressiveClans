@@ -15,14 +15,17 @@ data class UpgradeState(
 class UpgradeManager(private val database: DatabaseManager) {
 
  private val purchased = ConcurrentHashMap<Long, MutableSet<UpgradeType>>()
+ private val active = ConcurrentHashMap<Long, MutableSet<UpgradeType>>()
 
  fun loadAll() {
  purchased.clear()
+ active.clear()
  for (clan in database.getAllClans()) {
- val restored = database.getUpgrades(clan.id)
- .mapNotNull { UpgradeType.byKey(it.key) }
- .toMutableSet()
+ val rows = database.getUpgrades(clan.id)
+ val restored = rows.mapNotNull { UpgradeType.byKey(it.key) }.toMutableSet()
+ val enabled = rows.filter { it.active }.mapNotNull { UpgradeType.byKey(it.key) }.toMutableSet()
  if (restored.isNotEmpty()) purchased[clan.id] = restored
+ if (enabled.isNotEmpty()) active[clan.id] = enabled
  }
  }
 
@@ -31,6 +34,20 @@ class UpgradeManager(private val database: DatabaseManager) {
 
  fun purchasedOf(clanId: Long): Set<UpgradeType> =
  purchased[clanId]?.toSet() ?: emptySet()
+
+ fun isActive(clanId: Long, type: UpgradeType): Boolean =
+ active[clanId]?.contains(type) ?: false
+
+ fun setActive(clanId: Long, type: UpgradeType, enabled: Boolean) {
+ if (!isPurchased(clanId, type)) {
+ throw IllegalArgumentException("Улучшение ещё не куплено")
+ }
+ if (enabled) {
+ active.getOrPut(clanId) { mutableSetOf() }.add(type)
+ } else {
+ active[clanId]?.remove(type)
+ }
+ }
  fun purchase(clanId: Long, type: UpgradeType, balance: Long): Long {
  if (isPurchased(clanId, type)) {
  throw IllegalArgumentException("Улучшение уже куплено")
@@ -41,6 +58,7 @@ class UpgradeManager(private val database: DatabaseManager) {
  }
  database.addUpgrade(clanId, type.key, 1, cost.toDouble())
  purchased.getOrPut(clanId) { mutableSetOf() }.add(type)
+ active.getOrPut(clanId) { mutableSetOf() }.add(type)
  return cost
  }
  fun recalcForMembers(clanId: Long, memberCount: Int): Long {
