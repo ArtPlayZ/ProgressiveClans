@@ -67,8 +67,8 @@ class UpgradeGui(
  return
  }
  try {
- clanManager.upgradeManager.purchase(clan.id, type, clan.balance.toLong())
- p.sendMessage(ChatColor.GREEN.toString() + "Куплено!")
+ val outcome = clanManager.purchaseUpgradeType(p, type.key)
+ p.sendMessage(ChatColor.GREEN.toString() + "Куплено за " + outcome.cost + " монет!")
  open(p, clan)
  } catch (ex: Exception) {
  p.sendMessage(ChatColor.RED.toString() + "Ошибка: " + ex.message)
