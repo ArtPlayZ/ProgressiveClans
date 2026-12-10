@@ -171,15 +171,21 @@ class ClanManager(
             throw ClanException("В клане нет свободных мест (максимум $limit).")
         }
 
-        playerInvites.remove(clan.name.lowercase())
-        database.addPlayer(clan.id, player.uniqueId, "member")
+        val previousCount = membersOf(clan).size
+        val newCount = previousCount + 1
+        val tax = upgradeManager.memberChangeTax(clan.id, previousCount, newCount)
+        val (newBalance, debtAdded) = database.addPlayerAndApplyTax(
+            clan.id,
+            player.uniqueId,
+            "member",
+            tax
+        )
+
+        clan.balance = newBalance
+        clan.debt += debtAdded
         clansByPlayer[player.uniqueId] = clan
- val newCount = membersOf(clan).size
- val debt = upgradeManager.recalcForMembers(clan.id, newCount)
- if (debt > 0L) {
- upgradeManager.applyMemberChange(clan.id, newCount, clan.balance.toLong())
- }
- return clan
+        playerInvites.remove(clan.name.lowercase())
+        return clan
     }
 
     fun leave(player: Player): LeaveOutcome {
@@ -313,7 +319,7 @@ class ClanManager(
  val clan = requireLeader(player)
  val type = UpgradeType.byKey(key)
      ?: throw ClanException("Неизвестное улучшение «$key».")
- val cost = type.baseDiamond.toLong() + type.tier.toLong() * 3L
+ val cost = type.baseDiamond.toLong()
  if (clan.balance < cost.toDouble()) {
      throw ClanException("Недостаточно средств: требуется $cost.")
  }
