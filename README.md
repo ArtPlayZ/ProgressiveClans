@@ -36,7 +36,7 @@
 На Windows:
 
 ```powershell
-.gradlew.bat build
+.\gradlew.bat build
 ```
 
 Shadow JAR собирается в каталоге `build/libs/`. Имя артефакта определяется настройками Gradle.
