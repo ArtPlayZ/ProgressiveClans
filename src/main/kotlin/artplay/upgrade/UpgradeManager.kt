@@ -12,6 +12,11 @@ data class UpgradeState(
     val currentCost: Long
 )
 
+data class MemberTaxAssessment(
+    val amount: Long,
+    val assessedUpgradeCosts: Map<String, Double>
+)
+
 class UpgradeManager(private val database: DatabaseManager) {
 
     private val purchased = ConcurrentHashMap<Long, MutableSet<UpgradeType>>()
@@ -49,12 +54,15 @@ class UpgradeManager(private val database: DatabaseManager) {
         }
     }
 
-    fun purchase(clanId: Long, type: UpgradeType, balance: Long): Long {
+    fun purchase(clanId: Long, type: UpgradeType, balance: Long, memberCount: Int): Long {
         if (isPurchased(clanId, type)) {
             throw IllegalArgumentException("Улучшение уже куплено")
         }
-        // baseDiamond уже содержит формулу 3 + tier * 3.
-        val cost = type.baseDiamond.toLong()
+        // baseDiamond уже содержит базовую формулу 3 + tier * 3.
+        val baseCost = type.baseDiamond.toLong()
+        val surcharge = NewbieTax.surchargeForMembers(memberCount)
+        val cost = if (surcharge > Long.MAX_VALUE - baseCost) Long.MAX_VALUE
+        else baseCost + surcharge
         if (balance < cost) {
             throw IllegalArgumentException("Недостаточно средств: требуется $cost")
         }
@@ -65,22 +73,31 @@ class UpgradeManager(private val database: DatabaseManager) {
     }
 
     /**
-     * Доплата при вступлении нового участника: разница между надбавкой
-     * для нового и прежнего количества участников по каждому купленному улучшению.
+     * Вычисляет недостающую надбавку для нового количества участников.
+     * paid_base хранит уже начисленную стоимость, включая ранее внесённую
+     * надбавку. Старые записи без надбавки автоматически доплачивают разницу.
      */
-    fun memberChangeTax(clanId: Long, previousCount: Int, newCount: Int): Long {
-        if (newCount <= previousCount) return 0L
-        val rows = database.getUpgrades(clanId)
-        val previousSurcharge = NewbieTax.surchargeForMembers(previousCount)
-        val newSurcharge = NewbieTax.surchargeForMembers(newCount)
-        val surchargeDelta = (newSurcharge - previousSurcharge).coerceAtLeast(0L)
-
+    fun memberChangeTax(clanId: Long, newMemberCount: Int): MemberTaxAssessment {
+        val surcharge = NewbieTax.surchargeForMembers(newMemberCount)
+        val assessedCosts = linkedMapOf<String, Double>()
         var total = 0L
-        for (row in rows) {
-            if (UpgradeType.byKey(row.key) == null) continue
-            if (total > Long.MAX_VALUE - surchargeDelta) return Long.MAX_VALUE
-            total += surchargeDelta
+
+        for (row in database.getUpgrades(clanId)) {
+            val type = UpgradeType.byKey(row.key) ?: continue
+            val alreadyAssessed = maxOf(row.paidBase, type.baseDiamond.toDouble())
+            val targetCost = maxOf(
+                alreadyAssessed,
+                type.baseDiamond.toDouble() + surcharge.toDouble()
+            )
+            val delta = (targetCost - alreadyAssessed).toLong().coerceAtLeast(0L)
+            if (total > Long.MAX_VALUE - delta) {
+                total = Long.MAX_VALUE
+            } else {
+                total += delta
+            }
+            assessedCosts[row.key] = targetCost
         }
-        return total
+
+        return MemberTaxAssessment(total, assessedCosts)
     }
 }
